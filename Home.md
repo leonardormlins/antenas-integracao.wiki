@@ -1,54 +1,108 @@
-# 1. GOOGLE CLOUD PARA DEPLOY DA APLICAÇÃO
-## 1.1. Criar uma instância de VM do Debian 9 no GoogleCloud;
+# 1. Source Control Mgmt
+Para o versionamento e controle do código fonte, está sendo utilizadas as tecnologias GIT e GITHUB:
+
+ 
+
+# 2. Cloud
+A aplicação está sendo hospedada em um servidor atravez do Google Cloud.
+#### Instalação e configuração da máquina virtual no Google Cloud
+##### 1. Criar uma instância de VM do Debian 9 no GoogleCloud;
 Ao colocar a instância em execução, o acesso à VM é feito por SSH pela própria página do googleCloud onde é aberto um terminal. É através desse terminal que serão feitos os passos a seguir para configuração do ambiente e deploy do projeto.
-## 1.2. Instalar os pacotes no Debian 9:
+##### 2. Instalar os pacotes no Debian 9:
 * Instalar GIT - **sudo apt-get install git**
-* Instalar JDK - **sudo apt install openjdk-8-jdk**;
-* Instalar GRADLE - **https://linuxize.com/post/how-to-install-gradle-on-debian-9/**;
-* Instalar UNZIP - **sudo apt-get install unzip**;
-* Instalar o MONGODB - **https://docs.mongodb.com/manual/tutorial/install-mongodb-on-debian/**;
 * Instalar o Docker;
-## 1.3. Habilitar o Acesso por HTTP:
+* Instalar o docker-compose;
+
+ 
+
+##### 3. Habilitar o Acesso por HTTP:
 * Abrir o GoogleCloud Console;
 * Em recursos, clicar em **Compute Engine**;
 * Clicar no nome da Instância da VM criada;
 * Na parte superior, clicar em **Editar**;
 * Rolar a página para baixo e em **Firewalls**, marcar a opção **Permitir Tráfego HTTP**;
-* Clicar em Salvar;
+* Na política de controle do Firewall, liberar as portas 8080 a 8089, 5000, 9000 e 9990;
 
  
 
-# 2. Conainers Docker
-O projeto está sendo executado utilizando-se três containers
-1. Container Mongodb - Utilizado como banco de dados da aplicação.
-1. Conainer Jenkins - Realiza o deploy da aplicação, fazendo o build para que o container antena-server execute a aplicação.
-1. Conainer antena-server - Responsável por executar a aplicação.
+# 3. Containers
+A inicialização e controle dos containers é realizado através do docker-compose. Para isso foi criado um arquivo docker-compose.yml na pasta "/etc/antenasdocker/". O conteúdo do docker-compose.yml é o seguinte:
 
  
 
-## 2.1. Container MongoDB
-O banco de dados, mongodb, é utilizado pela aplicação pela porta padrão 27017. Sua instalação consistiu apenas em executar a imagem disponível no repositório do dockerhub.
+` version: "2"` <br>
+` services:`<br>
+`   webserver:`<br>
+`     build:`<br>
+`       context: .`<br>
+`       dockerfile: Dockerfile_tomcat`<br>
+`     container_name: webServer_antenas`<br>
+`     ports:`<br>
+`       - "8080:8081"`<br>
+`       - "8085:8080"`<br>
+`     volumes:`<br>
+`       - /var/dockerVolumes/jenkins/workspace/antenas-ci/build/libs:/usr/local/tomcat/webapps`<br>
+`     depends_on:`<br>
+`       - jenkins`<br>
+`       - mongo`<br>
+`     command: java -jar ./usr/local/tomcat/webapps/antenas-ci.jar`<br>
+`     restart: always`<br>
+`     `<br>
+`   jenkins:`<br>
+`     image: jenkins/jenkins:lts`<br>
+`     container_name: jenkins_antenas`<br>
+`     ports:`<br>
+`       - "5000:5000"`<br>
+`       - "8082:8080"`<br>
+`     volumes:`<br>
+`       - /var/dockerVolumes/jenkins/:/var/jenkins_home`<br>
+`     restart: always`<br>
+`     `<br>
+`   mongo:`<br>
+`     image: mongo`<br>
+`     container_name: mongo_antenas`<br>
+`     environment:`<br>
+`       MONGO_INITDB_ROOT_USERNAME: root`<br>
+`       MONGO_INITDB_ROOT_PASSWORD: 12345678`<br>
+`     restart: always`<br>
+`   mongo-express:`<br>
+`     image: mongo-express`<br>
+`     container_name: mongoExrpess_antenas`<br>
+`     depends_on:`<br>
+`       - mongo`<br>
+`     restart: always`<br>
+`     ports:`<br>
+`       - "8081:8081"`<br>
+`     environment:`<br>
+`       ME_CONFIG_MONGODB_ADMINUSERNAME: root`<br>
+`       ME_CONFIG_MONGODB_ADMINPASSWORD: 12345678`<br>
+`       `<br>
+`   portainer:`<br>
+`     image: portainer/portainer`<br>
+`     container_name: portainer_antenas`<br>
+`     restart: always`<br>
+`     ports:`<br>
+`       - "9000:9000"`<br>
+`       - "8083:8000"`<br>
+`     volumes: `<br>
+`       - /var/run/docker.sock:/var/run/docker.sock`<br>
+`       - /var/dockerVolumes/portainer:/data portainer/portainer`<br>
 
  
 
-## 2.2. Container Jenkins 
-O Jenkins é uma aplicação fundamental para realização do deploy da aplicação sempre que um commit novo commit é enviado para o Github. Por meio de um endereço webhook, uma API do github envia uma requisição POST que informa à nossa aplicação Jenkins que foi realizado o push com um novo commit. 
-Essa requisição é um gatilho para que o Jenkins baixe o código fonte do projeto e faça o build da aplicação.
-O arquivo compilado pelo jenkis (.jar) é salvo em uma pasta que também é um volume do container antenas-server.
-### 2.2.1. Instalação do Jenkins
-A instalação desse container foi feita seguindo as recomendações do projeto conforme descrito no repositório:
-* [https://github.com/jenkinsci/docker](Link do Projeto Jenkins)
-### 2.2.2. Incluir projeto do Github no Jenkins
-### 2.2.3. Configurar o deploy automático no Jenkins
-1. Abrir o Jenkins;
-1. Clicar no nome do Projeto;
-1. Clicar em Configurar;
-1. Na Aba **Trigger de builds**, marcar a opção "**GitHub hook trigger for GITScm polling**";
-1. Na aba **Gerenciamento de código fonte**, em credentials adicionar a credencial do github;
+Com esse docker-compose foram criados os seguintes containers:
+### 1. Container webServer_antenas
+ Necessário para rodar a aplicação e torná-la disponível na web. Este servidor trata-se de um tomcat versão 8.0 e será substituído por um wildfly em uma futura srpint. A aplicação é disponibilizada na porta 8080;
+### 2. Container Mongodb 
+Utilizado como banco de dados da aplicação internamente através da porta padrão 27017;
+### 3. Container MongodbExpress 
+Para administração interativa do Mongodb pela porta 8081;
+### 4. Conainer Jenkins 
+Responsável pelo Continuous Integration. Realiza o deploy automático da aplicação no servidor fazendo o build para que o container "webserver-antenas" execute a aplicação. A administração do jenkins é feita através da porta 8082;
 
  
 
-### 2.2.4. Comunicação do Github x Jenkins
+##### 4.1. Comunicação do Github para o Jenkins
 A comunicação entre o Github e o Jenkins ocorre em função de uma API. 
 Depois do item anterior, é necessário configurar o Github para enviar uma requisição para o Jenkins em nosso servidor. Isso é feito seguindo os seguintes passos:
 1. Acessar o projeto no Github;
@@ -57,90 +111,61 @@ Depois do item anterior, é necessário configurar o Github para enviar uma requ
 1. Clicar em **Add**;
 1. Em **Payload Url**, inserir: http://_Ip_do_Servidor:_porta_Jenkins_>/github-webhook/
 1. Em **Content Type** escolher **application/json**;
-1. Logo abaixo marcar a opção **Send me everything**;
+1. Logo abaixo marcar a opção **Send me everything**; em uma pasta que também é um volume do container antenas-server.
 
  
 
-## 2.3. Container antenas-server
-O container **antenas-server** é responsável por rodar a aplicação na porta 8081.
-A imagem do container foi criada com o seguinte Dockerfile:
-> `# Pull base image.`<br>
-> `FROM ubuntu:latest`<br>
-> `RUN \`<br>
-> `# Update`<br>
-> `apt-get update -y && \`<br>
-> `# Install Java`<br>
-> `apt-get install default-jre -y`<br>
-> `EXPOSE 8081<br>`
+##### 4.2. Configurar o Jenkins com a API do github
+1. Abrir o Jenkins;
+1. Clicar no nome do Projeto;
+1. Clicar em Configurar;
+1. Na Aba **Trigger de builds**, marcar a opção "**GitHub hook trigger for GITScm polling**";
+1. Na aba **Gerenciamento de código fonte**, em credentials adicionar a credencial do github;
 
  
 
-Após isso é construída a imagem docker: <br>
-> `docker build . -t antenas-server-image`
+### Inicialização dos containers
+A inicialização automática dos continers é configurada executando o comando:
 
  
 
-## 2.4. Inicialização dos Containers
-Os três Containers são inicializados pelo host assim que a máquina virtual é inicializada.
-Para que isso seja possível criado o seguinte script:
-### 2.4.1 Script start-antenas.sh
-> `#!/bin/bash` <br>
-> `# Subir o container JENKINS` <br>
-> `sudo docker restart _[ id do Container ]_` <br>
->
-> `# Subir o Container Mongodb` <br>
-> `sudo docker restart _[id do container ]_` <br>
->
->`# Subir o Container antena-server`
-> `docker run -d -p 8081:8081 --name antenas-server -v /var/lib/docker/volumes/[volume_docker]/_data/workspace/antenas-ci/build/libs:/var/www/antenas --rm -i -t antenas-server-image` <br>
->
-> `#executa a aplicação`
-> `docker exec -d antenas-server java -jar /var/www/antenas/antenas-ci.jar` <br>
+`cronjob -e`
 
  
 
-Com o script criado, deve-se configurar o Host para que quando ele for iniciado, o script _start-antenas.sh_ seja executado:
->Abrir o terminal do host;<br>
->Executar o comando:<br>
-> `crontab -e` <br>
->
-> No final do arquivo de texto aberto, incluir o seguinte: <br>
->`@reboot /usr/local/bin/start-antenas.sh` <br>
+Será aberto um arquivo de texto e no final deve-se acrescentar:
 
  
 
-Agora, quando o servidor for ligado, ele irá iniciar também os três containers.
+`@reboot docker-comopse up -d`
 
  
 
-## 2.5. Reiniciar o container antenas-server
-Toda vêz que é realizado um **push** no github, o jenkins é informado e realiza o deploy da aplicação, ou seja,  o jenkins gera um novo arquivo **.jar** da aplicação. Para que o novo build gerado pelo jenkins seja utilizado pelo container **antenas-server**, o antenas-server deve ser parado e rodado novamente pelo seguinte script:
-## 2.5.1. Script restart-antenasConainerServerOnly.sh
-> `#!/bin/bash` <br>
-> `docker stop antenas-server` <br>
-> `docker run -d -p 8081:8081 --name antenas-server -v /var/lib/docker/volumes/[volume_docker]/_data/workspace/antenas-ci/build/libs:/var/www/antenas --rm -i -t antenas-server-image` <br>
-> `docker exec -d antenas-server java -jar /var/www/antenas/antenas-ci.jar` <br>
+## 4. Continuous Integration
+Para o continuous Integration foi escolhido o Jenkins que após um commit no github, é feito um deploy de um arquivo .jar em um volume compartilhado com o container webserver que é responsável por rodar a aplicação.
 
  
 
-# 3. Configuração do Jenkins
-Até agora, tudo foi instalado e configurado para que o jenkis possa automatizar o deploy do projeto. No entanto, o próprio jenkins apesar de instalado ainda não está configurado adequadamente.
+## 5. Collaboration
+Para a colaboração entre os integrantes do time está sendo utilizado o Trello, e o próprio github para compartilhamento de informações e distribuição das tarefas;
 
  
 
- 
+# 6. Monitoring
 
  
 
- 
-
-### 5. Clonar o projeto na VM;
-* Copiar o Projeto para a VM - **git clone https://github.com/Marcoskisto/ProjetoAntena.git**
-* Descompactar o Projeto - **unzip ProjetoAntena.zip**;
-* Entrar na pasta do projeto - **cd ProjetoAntena**
-* Compilar o projeto - **gradle build**
-* Colocar projeto em execução - **gradle run**
+Estão sendo utilizadas as métricas do próprio Google Cloud em conjuto de um container **SonarQube**.
 
  
 
-###
+## 7. Testing
+
+ 
+
+## 8. Analytics
+## 9. Database Automation
+## 10. Release Orchestration
+## 11. Security
+## 12. Configuration
+## 13. AIOps
